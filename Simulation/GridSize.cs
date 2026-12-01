@@ -6,6 +6,7 @@ public sealed record GridSize(int Columns, int Rows)
     public const int MaximumCellCount = 262144;
 
     public string Value => $"{Columns}x{Rows}";
+    internal bool FitsBoard => Columns <= MaximumDimension && Rows <= MaximumDimension && (long)Columns * Rows <= MaximumCellCount;
 
     public static IReadOnlyList<GridSize> Presets { get; } =
     [

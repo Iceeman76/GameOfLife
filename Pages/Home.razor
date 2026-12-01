@@ -117,20 +117,7 @@
                     <output class="field-help" data-view-size>View: @board.Columns × @board.Rows</output>
                 </div>
 
-                <div class="field">
-                    <label for="pattern">Pattern</label>
-                    <select id="pattern" @bind="patternIndex" @bind:after="LoadPatternAsync">
-                        @foreach (var category in Pattern.Presets.Select((pattern, index) => (Pattern: pattern, Index: index)).GroupBy(item => item.Pattern.Category))
-                        {
-                            <optgroup label="@category.Key">
-                                @foreach (var item in category)
-                                {
-                                    <option value="@item.Index">@item.Pattern.Name</option>
-                                }
-                            </optgroup>
-                        }
-                    </select>
-                </div>
+                <PatternPicker CurrentPatternIndex="@patternIndex" OnLoad="LoadPattern" />
 
                 <div class="field">
                     <span class="field-label">Files</span>

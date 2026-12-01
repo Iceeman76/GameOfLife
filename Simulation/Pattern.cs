@@ -57,7 +57,7 @@ public sealed record Pattern(string Name, IReadOnlyList<string> Rows, string Cat
             ".......OO"
         ], "Spaceships"),
         new("R-pentomino", [".OO", "OO.", ".O."], "Methuselahs"),
-        new("Diehard", ["......O.", "OO......", ".O...OOO"], "Methuselahs"),
+        new("Diehard 130", ["......O.", "OO......", ".O...OOO"], "Methuselahs"),
         new("Acorn", [".O.....", "...O...", "OO..OOO"], "Methuselahs"),
         new("B-heptomino", [".OOO", "OOO.", ".O.."], "Methuselahs"),
         new("Herschel", ["O..", "OOO", "O.O", "..O"], "Methuselahs"),

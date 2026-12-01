@@ -39,15 +39,12 @@ public sealed partial class Home
     [Inject]
     private IJSRuntime JavaScript { get; init; } = default!;
 
-    [Inject]
-    private HttpClient Http { get; init; } = default!;
-
     private bool IsRunning => timer is not null;
     private bool HasAdvanced => board.Generation > 0 || lastExplosion == (viewRevision, 0);
     private TimeSpan TickInterval => TimeSpan.FromSeconds(1d / speed);
     private bool IsCustomGridSize => GridSize.Presets.Any(size => size.Columns == board.Columns && size.Rows == board.Rows) is false;
 
-    protected override Task OnInitializedAsync() => LoadPatternAsync();
+    protected override void OnInitialized() => LoadPattern((patternIndex, null));
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -247,7 +244,7 @@ public sealed partial class Home
 
     private async Task LoadFileAsync(InputFileChangeEventArgs change)
     {
-        patternRequest++;
+        var request = ++patternRequest;
         Stop();
         fileStatus = null;
         fileFailed = false;
@@ -256,17 +253,25 @@ public sealed partial class Home
         {
             await using var stream = change.File.OpenReadStream(2 * 1024 * 1024);
             using var reader = new StreamReader(stream);
-            var loadedBoard = RleFile.Load(await reader.ReadToEndAsync());
-            board = loadedBoard;
-            RememberInitialState();
-            viewRevision++;
-            gridSize = new GridSize(board.Columns, board.Rows).Value;
-            fileStatus = $"Loaded {change.File.Name}. The simulation is paused.";
+            var text = await reader.ReadToEndAsync();
+
+            if (request == patternRequest)
+            {
+                Stop();
+                board = RleFile.Load(text);
+                RememberInitialState();
+                viewRevision++;
+                gridSize = new GridSize(board.Columns, board.Rows).Value;
+                fileStatus = $"Loaded {change.File.Name}. The simulation is paused.";
+            }
         }
         catch (Exception exception) when (exception is FormatException or IOException)
         {
-            fileFailed = true;
-            fileStatus = $"Could not load the file. {exception.Message}";
+            if (request == patternRequest)
+            {
+                fileFailed = true;
+                fileStatus = $"Could not load the file. {exception.Message}";
+            }
         }
     }
 
@@ -322,50 +327,35 @@ public sealed partial class Home
         viewRevision++;
     }
 
-    private async Task LoadPatternAsync()
+    private void LoadPattern((int Index, LifeBoard? FileBoard) selection)
     {
         Stop();
-        var request = ++patternRequest;
+        patternRequest++;
+        patternIndex = selection.Index;
         var pattern = Pattern.Presets[patternIndex];
+        fileFailed = false;
+        fileStatus = null;
 
-        if (pattern.FileName is not null)
+        if (selection.FileBoard is { } fileBoard)
         {
-            try
+            board = fileBoard;
+            gridSize = new GridSize(board.Columns, board.Rows).Value;
+            var size = pattern.Size!;
+            fileStatus = size.FitsBoard
+                ? $"Loaded {pattern.Name}."
+                : $"Loaded {pattern.Name} ({size.Columns} × {size.Rows}). {(autoGrow ? "Auto grow shows the entire pattern." : "Enable Auto grow to see the entire pattern.")}";
+        }
+        else
+        {
+            if (pattern.Rows[0].Length > board.Columns || pattern.Rows.Count > board.Rows)
             {
-                var text = await Http.GetStringAsync($"patterns/{pattern.FileName}");
-
-                if (request == patternRequest)
-                {
-                    Stop();
-                    var size = pattern.Size!;
-                    var fits = size.Columns <= GridSize.MaximumDimension && size.Rows <= GridSize.MaximumDimension && (long)size.Columns * size.Rows <= GridSize.MaximumCellCount;
-                    board = RleFile.Load(text, fits ? size : new GridSize(512, 512));
-                    RememberInitialState();
-                    viewRevision++;
-                    gridSize = new GridSize(board.Columns, board.Rows).Value;
-                    fileFailed = false;
-                    fileStatus = fits ? $"Loaded {pattern.Name}." : $"Loaded {pattern.Name} ({size.Columns} × {size.Rows}). {(autoGrow ? "Auto grow shows the entire pattern." : "Enable Auto grow to see the entire pattern.")}";
-                }
-            }
-            catch (Exception exception) when (exception is HttpRequestException or FormatException)
-            {
-                if (request == patternRequest)
-                {
-                    fileFailed = true;
-                    fileStatus = $"Could not load {pattern.Name}. {exception.Message}";
-                }
+                gridSize = GridSize.Presets.First(size => size.Columns >= pattern.Rows[0].Length && size.Rows >= pattern.Rows.Count).Value;
+                ResizeGrid();
             }
 
-            return;
+            board.Load(pattern);
         }
 
-        if (pattern.Rows[0].Length > board.Columns || pattern.Rows.Count > board.Rows)
-        {
-            gridSize = GridSize.Presets.First(size => size.Columns >= pattern.Rows[0].Length && size.Rows >= pattern.Rows.Count).Value;
-            ResizeGrid();
-        }
-
-        board.Load(pattern);
         RememberInitialState();
         viewRevision++;
     }

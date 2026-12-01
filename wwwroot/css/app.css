@@ -331,6 +331,203 @@ main {
     flex-shrink: 0;
 }
 
+.pattern-trigger {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    text-align: left;
+}
+
+.pattern-trigger-name {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pattern-dialog {
+    width: min(880px, calc(100vw - 32px));
+    max-height: calc(100dvh - 32px);
+    padding: 0;
+    border: 1px solid #36516c;
+    border-radius: 16px;
+    background: #101b2c;
+    color: var(--ink);
+    box-shadow: 0 24px 80px #0009;
+}
+
+.pattern-dialog::backdrop { background: #050912c9; }
+
+.pattern-dialog-header, .pattern-dialog-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px 20px;
+}
+
+.pattern-dialog-header { border-bottom: 1px solid var(--line); }
+.pattern-dialog-header h2 { font-size: 21px; }
+
+.pattern-dialog-footer {
+    justify-content: flex-end;
+    border-top: 1px solid var(--line);
+}
+
+.pattern-dialog-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 200px);
+    gap: 10px;
+    padding: 16px 20px 10px;
+}
+
+.pattern-dialog-filters input, .pattern-dialog-filters select {
+    min-width: 0;
+    min-height: 40px;
+    padding: 7px 11px;
+    border: 1px solid #36516c;
+    border-radius: 8px;
+    background: #132237;
+    color: var(--ink);
+    font-size: 13px;
+}
+
+.pattern-dialog-filters input::placeholder { color: var(--muted); }
+
+.pattern-dialog-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr);
+    gap: 14px;
+    padding: 0 20px 16px;
+}
+
+.pattern-list {
+    height: min(440px, 52dvh);
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #0c1625;
+}
+
+.pattern-list:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}
+
+.pattern-list h3 {
+    margin: 12px 8px 4px;
+    color: var(--muted);
+    font: 500 11px var(--mono);
+}
+
+.pattern-list ul {
+    display: grid;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.pattern-list button {
+    width: 100%;
+    min-height: 36px;
+    padding: 6px 8px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ink);
+    font-size: 13px;
+    text-align: left;
+}
+
+.pattern-list button:hover { background: #192b40; }
+.pattern-list button:focus-visible { outline-offset: -2px; }
+
+.pattern-list button[aria-pressed="true"] {
+    border-color: #5ad4e666;
+    background: #5ad4e61f;
+    color: #d1f9fc;
+}
+
+.pattern-empty {
+    margin: 8px;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.pattern-detail {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 10px;
+    min-width: 0;
+    min-height: 0;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #111f31;
+}
+
+.pattern-detail h3 {
+    margin: 0;
+    font-size: 17px;
+}
+
+.pattern-stage {
+    display: grid;
+    place-items: center;
+    min-height: 140px;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background:
+        linear-gradient(#7491b911 1px, transparent 1px),
+        linear-gradient(90deg, #7491b911 1px, transparent 1px),
+        #0c1625;
+    background-size: 20px 20px;
+}
+
+.pattern-stage canvas {
+    display: block;
+    width: 100%;
+    max-height: min(330px, 38dvh);
+    object-fit: contain;
+}
+
+.pattern-stage p {
+    padding: 12px;
+    color: var(--muted);
+    font-size: 13px;
+    text-align: center;
+}
+
+.pattern-preview-details {
+    color: var(--muted);
+    font: 400 12px var(--mono);
+}
+
+@media (max-width: 600px) {
+    .pattern-dialog-header, .pattern-dialog-footer { padding: 10px 12px; }
+    .pattern-dialog-filters {
+        grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+        padding: 10px 12px;
+    }
+
+    .pattern-dialog-body {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 8px;
+        padding: 0 12px 10px;
+    }
+
+    .pattern-list { height: min(220px, 25dvh); }
+    .pattern-detail { padding: 9px; }
+    .pattern-stage { min-height: 90px; }
+    .pattern-stage canvas { max-height: 24dvh; }
+}
+
 .rules {
     margin: 12px 0;
     padding: 14px 17px;

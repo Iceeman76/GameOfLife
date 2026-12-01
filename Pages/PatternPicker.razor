@@ -1,0 +1,84 @@
+@implements IDisposable
+
+<div class="field">
+    <button id="pattern" type="button" class="action pattern-trigger" aria-haspopup="dialog" @onclick="OpenAsync">
+        <span>Browse patterns</span>
+        <span class="pattern-trigger-name">@Pattern.Presets[CurrentPatternIndex].Name</span>
+    </button>
+    @if (openError is not null)
+    {
+        <p class="field-help" role="alert">@openError</p>
+    }
+</div>
+
+<dialog @ref="dialog" class="pattern-dialog" aria-labelledby="pattern-dialog-title">
+    <header class="pattern-dialog-header">
+        <h2 id="pattern-dialog-title">Patterns</h2>
+        <form method="dialog">
+            <button type="submit" class="action">Close</button>
+        </form>
+    </header>
+
+    <div class="pattern-dialog-filters">
+        <input type="search" aria-label="Search patterns" placeholder="Search patterns" autofocus @bind="search" @bind:event="oninput" />
+        <select aria-label="Pattern category" @bind="category">
+            <option value="">All categories</option>
+            @foreach (var name in Categories)
+            {
+                <option value="@name">@name</option>
+            }
+        </select>
+    </div>
+
+    <div class="pattern-dialog-body">
+        <div class="pattern-list" role="region" aria-label="Available patterns" tabindex="0">
+            @{
+                var groups = FilteredPatterns.ToArray();
+            }
+            @foreach (var group in groups)
+            {
+                <h3>@group.Key</h3>
+                <ul>
+                    @foreach (var item in group)
+                    {
+                        <li @key="item.Index">
+                            <button type="button" aria-pressed="@(item.Index == selectedIndex ? "true" : "false")" @onclick="() => SelectAsync(item.Index)">
+                                @item.Pattern.Name
+                            </button>
+                        </li>
+                    }
+                </ul>
+            }
+            @if (groups.Length is 0)
+            {
+                <p class="pattern-empty" role="status">No patterns found.</p>
+            }
+        </div>
+
+        <section class="pattern-detail" aria-label="Pattern preview">
+            <h3>@Pattern.Presets[selectedIndex].Name</h3>
+            <div class="pattern-stage">
+                @if (preview is not null)
+                {
+                    <canvas @ref="previewCanvas" width="640" height="420" role="img" aria-label="@($"{Pattern.Presets[selectedIndex].Name} preview")"></canvas>
+                }
+                else if (previewError is not null)
+                {
+                    <p role="alert">@previewError</p>
+                }
+                else
+                {
+                    <p role="status">Loading preview…</p>
+                }
+            </div>
+            @if (preview is { } details)
+            {
+                <p class="pattern-preview-details">@details.Columns × @details.Rows cells <span aria-hidden="true">·</span> @details.Population live</p>
+            }
+        </section>
+    </div>
+
+    <footer class="pattern-dialog-footer">
+        <button type="button" class="action primary" disabled="@(preview is null)" @onclick="LoadAsync">Load pattern</button>
+    </footer>
+</dialog>
