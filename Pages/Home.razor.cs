@@ -13,9 +13,12 @@ public sealed partial class Home
     private PeriodicTimer? timer;
     private string gridSize = "80x48";
     private int patternIndex = 9;
-    private int speed = 6;
+    private int speed = 20;
     private bool showGrid = true;
+    private bool roundedCorners;
     private bool autoGrow;
+    private bool autoExplode;
+    private bool stopGlidersAtEdges;
     private byte[] outsideCoordinates = [];
     private ElementReference boardCanvas;
     private ElementReference simulationPanel;
@@ -28,6 +31,10 @@ public sealed partial class Home
     private string? fullscreenError;
     private int patternRequest;
     private int viewRevision;
+    private int fitRevision = -1;
+    private GridBounds fit;
+    private (int Revision, GridBounds Bounds)? cameraBounds;
+    private (int ViewRevision, int Generation) lastExplosion = (-1, -1);
 
     [Inject]
     private IJSRuntime JavaScript { get; init; } = default!;
@@ -36,7 +43,7 @@ public sealed partial class Home
     private HttpClient Http { get; init; } = default!;
 
     private bool IsRunning => timer is not null;
-    private int VisibleCells => autoGrow && board.WrapEdges is false ? board.Population : board.VisiblePopulation;
+    private bool HasAdvanced => board.Generation > 0 || lastExplosion == (viewRevision, 0);
     private TimeSpan TickInterval => TimeSpan.FromSeconds(1d / speed);
     private bool IsCustomGridSize => GridSize.Presets.Any(size => size.Columns == board.Columns && size.Rows == board.Rows) is false;
 
@@ -59,7 +66,9 @@ public sealed partial class Home
             }
 
             UpdateOutsideCoordinates();
-            canvasRenderer?.InvokeVoid("render", board.Cells, board.Columns, board.Rows, showGrid, outsideCoordinates, autoGrow && board.WrapEdges is false, viewRevision);
+            UpdateFit();
+            var view = new { left = fit.Left, top = fit.Top, width = fit.Right - fit.Left + 1, height = fit.Bottom - fit.Top + 1 };
+            canvasRenderer?.InvokeVoid("render", board.Cells, board.Columns, board.Rows, showGrid, roundedCorners, outsideCoordinates, view, board.WrapEdges, viewRevision);
 
             if (firstRender)
             {
@@ -92,6 +101,54 @@ public sealed partial class Home
         }
     }
 
+    private void UpdateFit()
+    {
+        var grow = autoGrow && board.WrapEdges is false;
+
+        if (grow is false || (fitRevision == viewRevision) is false)
+        {
+            fit = new GridBounds(0, 0, board.Columns - 1, board.Rows - 1);
+            fitRevision = viewRevision;
+        }
+
+        if (grow is false)
+        {
+            return;
+        }
+
+        const int padding = 2;
+        var left = fit.Left;
+        var top = fit.Top;
+        var right = fit.Right;
+        var bottom = fit.Bottom;
+        var retainedPadding = stopGlidersAtEdges ? 0 : padding;
+
+        foreach (var (column, row) in board.OutsideLiveCells)
+        {
+            if ((long)column - retainedPadding < fit.Left)
+            {
+                left = Math.Min(left, (long)column - padding);
+            }
+
+            if ((long)row - retainedPadding < fit.Top)
+            {
+                top = Math.Min(top, (long)row - padding);
+            }
+
+            if ((long)column + retainedPadding > fit.Right)
+            {
+                right = Math.Max(right, (long)column + padding);
+            }
+
+            if ((long)row + retainedPadding > fit.Bottom)
+            {
+                bottom = Math.Max(bottom, (long)row + padding);
+            }
+        }
+
+        fit = new GridBounds(left, top, right, bottom);
+    }
+
     private async Task ToggleRunningAsync()
     {
         if (IsRunning)
@@ -112,14 +169,18 @@ public sealed partial class Home
 
         while (await runningTimer.WaitForNextTickAsync() && ReferenceEquals(timer, runningTimer))
         {
-            board.Advance();
+            if (TryAutoExplode() is false)
+            {
+                AdvanceBoard();
+            }
+
             StateHasChanged();
         }
     }
 
     private void CaptureConstruction()
     {
-        if (board.Generation is 0)
+        if (HasAdvanced is false)
         {
             RememberInitialState();
         }
@@ -134,7 +195,25 @@ public sealed partial class Home
     private void Advance()
     {
         CaptureConstruction();
-        board.Advance();
+        AdvanceBoard();
+        TryAutoExplode();
+    }
+
+    private bool TryAutoExplode()
+        => autoExplode && board.Population > 0 && (lastExplosion == (viewRevision, board.Generation)) is false && TryExplodeStillLifes();
+
+    private void AdvanceBoard()
+    {
+        if (stopGlidersAtEdges && board.WrapEdges is false)
+        {
+            UpdateFit();
+            var edge = cameraBounds is { } camera && camera.Revision == viewRevision ? camera.Bounds : fit;
+            board.Advance(stopGlidersAtEdges, edge);
+        }
+        else
+        {
+            board.Advance(stopGlidersAtEdges);
+        }
     }
 
     private void Reset()
@@ -142,7 +221,7 @@ public sealed partial class Home
         Stop();
         patternRequest++;
 
-        if (board.Generation > 0)
+        if (HasAdvanced)
         {
             board = initialBoard!.Copy();
             gridSize = new GridSize(board.Columns, board.Rows).Value;
@@ -214,6 +293,24 @@ public sealed partial class Home
         board.Clear();
         RememberInitialState();
         viewRevision++;
+    }
+
+    private void ExplodeStillLifes()
+    {
+        CaptureConstruction();
+        TryExplodeStillLifes();
+    }
+
+    private bool TryExplodeStillLifes()
+    {
+        if (board.ExplodeStillLifes() is false)
+        {
+            return false;
+        }
+
+        lastExplosion = (viewRevision, board.Generation);
+
+        return true;
     }
 
     private void Randomize()
@@ -310,6 +407,15 @@ public sealed partial class Home
         board = resizedBoard;
         RememberInitialState();
         viewRevision++;
+    }
+
+    [JSInvokable]
+    public void SetCameraBounds(int revision, long left, long top, long right, long bottom)
+    {
+        if (revision == viewRevision)
+        {
+            cameraBounds = (revision, new GridBounds(left, top, right, bottom));
+        }
     }
 
     [JSInvokable]

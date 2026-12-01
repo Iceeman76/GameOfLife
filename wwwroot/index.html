@@ -13,7 +13,12 @@
     <script type="importmap"></script>
 </head>
 <body>
-    <div id="app"><p class="loading" role="status">Loading Game of Life…</p></div>
+    <div id="app">
+        <div class="loading" role="status">
+            <p>Loading Game of Life… <span class="loading-percentage" aria-hidden="true"></span></p>
+            <div class="loading-progress" aria-hidden="true"></div>
+        </div>
+    </div>
     <div id="blazor-error-ui" role="alert">Game of Life encountered an error. <a href=".">Reload</a></div>
     <script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script>
 </body>

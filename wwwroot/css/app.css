@@ -200,6 +200,8 @@ main {
     background: #1f3249;
 }
 
+.board.panning { cursor: grabbing; }
+
 .controls {
     display: flex;
     flex-direction: column;
@@ -360,10 +362,30 @@ main {
 
 .loading {
     margin: 12vh auto;
-    padding: 0 20px;
+    width: min(320px, calc(100% - 40px));
     color: var(--accent);
     text-align: center;
     font-family: var(--mono);
+}
+
+.loading-percentage::after {
+    content: var(--blazor-load-percentage-text, "0%");
+}
+
+.loading-progress {
+    height: 8px;
+    margin-top: 12px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: var(--line);
+}
+
+.loading-progress::after {
+    content: "";
+    display: block;
+    width: var(--blazor-load-percentage, 0%);
+    height: 100%;
+    background: var(--accent);
 }
 
 #blazor-error-ui {

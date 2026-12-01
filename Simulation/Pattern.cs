@@ -167,6 +167,14 @@ public sealed record Pattern(string Name, IReadOnlyList<string> Rows, string Cat
             "...............OO............",
             "...............OO............"
         ], "Growth patterns"),
-        .. AdvancedPatterns.Presets
+        .. AdvancedPatterns.Presets,
+        new("Achim's p144", [], "Oscillators", "achimsp144.rle", new GridSize(80, 48)),
+        new("Kok's galaxy", [], "Oscillators", "koksgalaxy.rle", new GridSize(80, 48)),
+        new("Copperhead", [], "Spaceships", "copperhead.rle", new GridSize(80, 48)),
+        new("Sir Robin", [], "Spaceships", "sirrobin.rle", new GridSize(200, 120)),
+        new("Diehard 1413", [], "Methuselahs", "diehard1413.rle", new GridSize(80, 48)),
+        new("Diehard 2500", [], "Methuselahs", "diehard-2500.rle", new GridSize(160, 160)),
+        new("Lidka", [], "Methuselahs", "lidka.rle", new GridSize(80, 48)),
+        new("New gun 2", [], "Guns", "newgun2.rle", new GridSize(120, 72))
     ];
 }

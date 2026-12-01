@@ -24,8 +24,9 @@
         <div class="simulation-body">
             <div class="board-panel">
                 <div class="board-space" style="--columns: @board.Columns; --rows: @board.Rows">
-                    <canvas @ref="boardCanvas" class="board" role="img" aria-label="Cell grid"></canvas>
+                    <canvas @ref="boardCanvas" class="board" role="img" aria-label="Cell grid" aria-describedby="board-help"></canvas>
                 </div>
+                <p id="board-help" class="field-help">Scroll to zoom. Hold the right mouse button and drag to pan.</p>
                 @if (renderingError is not null)
                 {
                     <p role="alert">@renderingError</p>
@@ -48,7 +49,7 @@
                     </div>
                     <div>
                         <dt>Visible</dt>
-                        <dd id="visible-population" title="Live cells inside the current view">@VisibleCells</dd>
+                        <dd id="visible-population" title="Live cells inside the current view">—</dd>
                     </div>
                 </dl>
 
@@ -58,6 +59,7 @@
                     <button type="button" class="action" @onclick="Reset">Reset</button>
                     <button type="button" class="action" @onclick="Randomize">Randomize</button>
                     <button type="button" class="action" @onclick="Clear">Clear</button>
+                    <button type="button" class="action" @onclick="ExplodeStillLifes" disabled="@(board.Population is 0)">Explode</button>
                 </div>
 
                 <div class="field">
@@ -89,7 +91,10 @@
                         <input id="wrap-edges" type="checkbox" @bind="board.WrapEdges" />
                         <span>Wrap edges</span>
                     </label>
-                    <p class="field-help">@(board.WrapEdges ? "Patterns crossing an edge continue on the opposite side." : "Life continues beyond the grid. Auto grow keeps all live cells in view. Wrapping keeps only cells inside the selected grid.")</p>
+                    <label class="toggle-field">
+                        <input id="stop-edge-gliders" type="checkbox" @bind="stopGlidersAtEdges" />
+                        <span>Explode gliders at the edge</span>
+                    </label>
                 </div>
 
                 <div class="field">
@@ -98,10 +103,17 @@
                         <span>Show grid</span>
                     </label>
                     <label class="toggle-field">
+                        <input id="rounded-corners" type="checkbox" @bind="roundedCorners" />
+                        <span>Rounded corners</span>
+                    </label>
+                    <label class="toggle-field">
                         <input id="auto-grow" type="checkbox" @bind="autoGrow" disabled="@board.WrapEdges" />
                         <span>Auto grow</span>
                     </label>
-                    <p class="field-help">The view expands when needed and keeps its largest extent until a new pattern is loaded or the grid is reset.</p>
+                    <label class="toggle-field">
+                        <input id="auto-explode" type="checkbox" @bind="autoExplode" />
+                        <span>Auto explode</span>
+                    </label>
                     <output class="field-help" data-view-size>View: @board.Columns × @board.Rows</output>
                 </div>
 
