@@ -16,6 +16,8 @@ public static class AdvancedPatterns
         new("c/5 greyship", [], "Advanced · Spaceship", "c5greyship.rle", new GridSize(286, 199)),
         new("P94S", [], "Advanced · Spaceship", "p94s.rle", new GridSize(607, 155)),
         new("log(t)^2 growth", [], "Advanced · Growth", "logt2growth.rle", new GridSize(290, 218)),
-        new("t log(t) growth", [], "Advanced · Growth", "tlogtgrowth.rle", new GridSize(635, 377))
+        new("t log(t) growth", [], "Advanced · Growth", "tlogtgrowth.rle", new GridSize(635, 377)),
+        new("Unit Life Cell", [], "Advanced · Computation", "p5760unitlifecell.rle", new GridSize(500, 500)),
+        new("OTCA metapixel", [], "Advanced · Computation", "otcametapixel.rle", new GridSize(2058, 2058), AutoGrowOnLoad: true)
     ];
 }

@@ -13,6 +13,7 @@ public sealed partial class Home
     private PeriodicTimer? timer;
     private string gridSize = "80x48";
     private int patternIndex = 9;
+    private bool hasPreset;
     private int speed = 20;
     private bool showGrid = true;
     private bool roundedCorners;
@@ -44,7 +45,11 @@ public sealed partial class Home
     private TimeSpan TickInterval => TimeSpan.FromSeconds(1d / speed);
     private bool IsCustomGridSize => GridSize.Presets.Any(size => size.Columns == board.Columns && size.Rows == board.Rows) is false;
 
-    protected override void OnInitialized() => LoadPattern((patternIndex, null));
+    protected override void OnInitialized()
+    {
+        LoadPattern((patternIndex, null));
+        LoadSharedPattern(new Uri(Navigation.Uri).Fragment);
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -65,7 +70,14 @@ public sealed partial class Home
             UpdateOutsideCoordinates();
             UpdateFit();
             var view = new { left = fit.Left, top = fit.Top, width = fit.Right - fit.Left + 1, height = fit.Bottom - fit.Top + 1 };
-            canvasRenderer?.InvokeVoid("render", board.Cells, board.Columns, board.Rows, showGrid, roundedCorners, outsideCoordinates, view, board.WrapEdges, viewRevision);
+            var drawTrails = showTrails && board.Population > 0;
+            canvasRenderer?.InvokeVoid("render", board.Cells, board.Columns, board.Rows, showGrid, roundedCorners, outsideCoordinates, view, board.WrapEdges, viewRevision, drawTrails, boardFrame, trailRevision);
+
+            if ((renderedPlacementVersion == placementVersion) is false)
+            {
+                canvasRenderer?.InvokeVoid("setPlacement", placement?.Cells, placement?.Columns ?? 0, placement?.Rows ?? 0, placementVersion);
+                renderedPlacementVersion = placementVersion;
+            }
 
             if (firstRender)
             {
@@ -155,7 +167,10 @@ public sealed partial class Home
             return;
         }
 
-        await RunAsync();
+        if (board.Population > 0)
+        {
+            await RunAsync();
+        }
     }
 
     private async Task RunAsync()
@@ -171,6 +186,7 @@ public sealed partial class Home
                 AdvanceBoard();
             }
 
+            RecordBoardChange();
             StateHasChanged();
         }
     }
@@ -194,6 +210,7 @@ public sealed partial class Home
         CaptureConstruction();
         AdvanceBoard();
         TryAutoExplode();
+        RecordBoardChange();
     }
 
     private bool TryAutoExplode()
@@ -225,6 +242,7 @@ public sealed partial class Home
         }
 
         viewRevision++;
+        ResetBoardHistory();
     }
 
     private void Stop()
@@ -259,8 +277,10 @@ public sealed partial class Home
             {
                 Stop();
                 board = RleFile.Load(text);
+                hasPreset = false;
                 RememberInitialState();
                 viewRevision++;
+                ResetBoardHistory();
                 gridSize = new GridSize(board.Columns, board.Rows).Value;
                 fileStatus = $"Loaded {change.File.Name}. The simulation is paused.";
             }
@@ -296,14 +316,19 @@ public sealed partial class Home
         patternRequest++;
         Stop();
         board.Clear();
+        hasPreset = false;
         RememberInitialState();
         viewRevision++;
+        ResetBoardHistory();
     }
 
     private void ExplodeStillLifes()
     {
         CaptureConstruction();
-        TryExplodeStillLifes();
+        if (TryExplodeStillLifes())
+        {
+            RecordBoardChange();
+        }
     }
 
     private bool TryExplodeStillLifes()
@@ -323,8 +348,10 @@ public sealed partial class Home
         patternRequest++;
         Stop();
         board.Randomize(Random.Shared);
+        hasPreset = false;
         RememberInitialState();
         viewRevision++;
+        ResetBoardHistory();
     }
 
     private void LoadPattern((int Index, LifeBoard? FileBoard) selection)
@@ -332,6 +359,7 @@ public sealed partial class Home
         Stop();
         patternRequest++;
         patternIndex = selection.Index;
+        hasPreset = true;
         var pattern = Pattern.Presets[patternIndex];
         fileFailed = false;
         fileStatus = null;
@@ -340,6 +368,12 @@ public sealed partial class Home
         {
             board = fileBoard;
             gridSize = new GridSize(board.Columns, board.Rows).Value;
+
+            if (pattern.AutoGrowOnLoad)
+            {
+                autoGrow = true;
+            }
+
             var size = pattern.Size!;
             fileStatus = size.FitsBoard
                 ? $"Loaded {pattern.Name}."
@@ -358,6 +392,7 @@ public sealed partial class Home
 
         RememberInitialState();
         viewRevision++;
+        ResetBoardHistory();
     }
 
     private async Task ToggleFullscreenAsync()
@@ -397,6 +432,7 @@ public sealed partial class Home
         board = resizedBoard;
         RememberInitialState();
         viewRevision++;
+        ResetBoardHistory();
     }
 
     [JSInvokable]
@@ -409,8 +445,15 @@ public sealed partial class Home
     }
 
     [JSInvokable]
-    public void PaintStroke(int[] points, bool alive)
+    public void PaintStroke(int[] points, bool alive, int revision)
     {
+        if ((revision == trailRevision) is false)
+        {
+            return;
+        }
+
+        var population = board.Population;
+
         for (var point = 0; point < points.Length; point += 4)
         {
             var startColumn = board.WrapEdges ? Math.Clamp(points[point], 0, board.Columns - 1) : points[point];
@@ -433,7 +476,11 @@ public sealed partial class Home
             }
         }
 
-        StateHasChanged();
+        if ((board.Population == population) is false)
+        {
+            RecordBoardChange();
+            StateHasChanged();
+        }
     }
 
     public void Dispose()

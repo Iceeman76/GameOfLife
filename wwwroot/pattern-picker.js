@@ -11,7 +11,7 @@ export function close(dialog) {
     dialog.close();
 }
 
-export function drawPreview(canvas, cells, left, top, columns, rows) {
+export function drawPreview(canvas, cells, columns, rows) {
     const context = canvas.getContext("2d");
     const { width, height } = canvas;
     context.clearRect(0, 0, width, height);
@@ -29,8 +29,8 @@ export function drawPreview(canvas, cells, left, top, columns, rows) {
     context.fillStyle = "#66d9c9";
 
     for (let index = 0; index < coordinates.byteLength; index += 8) {
-        const x = originX + (coordinates.getInt32(index, true) - left) * cellSize;
-        const y = originY + (coordinates.getInt32(index + 4, true) - top) * cellSize;
+        const x = originX + coordinates.getInt32(index, true) * cellSize;
+        const y = originY + coordinates.getInt32(index + 4, true) * cellSize;
         context.fillRect(x, y, drawSize, drawSize);
     }
 }

@@ -78,6 +78,18 @@ public sealed class LifeBoard(int columns, int rows, bool wrapEdges = false)
 
     internal void RestoreGeneration(int generation) => Generation = generation;
 
+    internal State CaptureState() => new((byte[])cells.Clone(), outsideCells.ToArray(), WrapEdges, Generation, Population);
+
+    internal void RestoreState(State state)
+    {
+        state.Cells.CopyTo(cells, 0);
+        WrapEdges = state.WrapEdges;
+        outsideCells.Clear();
+        outsideCells.UnionWith(state.OutsideCells);
+        Generation = state.Generation;
+        Population = state.Population;
+    }
+
     public LifeBoard Copy()
     {
         var copy = new LifeBoard(Columns, Rows, WrapEdges);
@@ -476,6 +488,8 @@ public sealed class LifeBoard(int columns, int rows, bool wrapEdges = false)
     private bool IsVisible(int column, int row) => column >= 0 && column < Columns && row >= 0 && row < Rows;
 
     private static long CellKey(int column, int row) => ((long)column << 32) | (uint)row;
+
+    internal sealed record State(byte[] Cells, long[] OutsideCells, bool WrapEdges, int Generation, int Population);
 
     private sealed class CoordinateComparer : IEqualityComparer<long>
     {

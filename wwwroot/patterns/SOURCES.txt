@@ -3,3 +3,6 @@ Pattern files: https://www.gameoflifelab.com/infinite-life/examples/
 Original collection: https://copy.sh/life/examples/
 Original author and pattern attribution is retained in each RLE file.
 Additional examples were supplied as local RLE files with their original headers preserved.
+Diehard 50716: https://conwaylife.njohnston.ca/wiki/Engineered_diehard
+Unit Life Cell by David Bell: https://conwaylife.njohnston.ca/patterns/p5760unitlifecell.rle
+OTCA metapixel by Brice Due: https://conwaylife.njohnston.ca/patterns/otcametapixel.rle

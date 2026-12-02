@@ -3,7 +3,10 @@
 <div class="field">
     <button id="pattern" type="button" class="action pattern-trigger" aria-haspopup="dialog" @onclick="OpenAsync">
         <span>Browse patterns</span>
-        <span class="pattern-trigger-name">@Pattern.Presets[CurrentPatternIndex].Name</span>
+        @if (ShowCurrentPattern)
+        {
+            <span class="pattern-trigger-name">@Pattern.Presets[CurrentPatternIndex].Name</span>
+        }
     </button>
     @if (openError is not null)
     {
@@ -56,11 +59,14 @@
         </div>
 
         <section class="pattern-detail" aria-label="Pattern preview">
-            <h3>@Pattern.Presets[selectedIndex].Name</h3>
+            @{
+                var pattern = Pattern.Presets[selectedIndex];
+            }
+            <h3>@pattern.Name</h3>
             <div class="pattern-stage">
                 @if (preview is not null)
                 {
-                    <canvas @ref="previewCanvas" width="640" height="420" role="img" aria-label="@($"{Pattern.Presets[selectedIndex].Name} preview")"></canvas>
+                    <canvas @ref="previewCanvas" width="640" height="420" role="img" aria-label="@($"{pattern.Name} preview")"></canvas>
                 }
                 else if (previewError is not null)
                 {
@@ -75,10 +81,18 @@
             {
                 <p class="pattern-preview-details">@details.Columns × @details.Rows cells <span aria-hidden="true">·</span> @details.Population live</p>
             }
+            @if (PatternNotes.Find(pattern.Name) is { } notes)
+            {
+                <div class="pattern-notes">
+                    <p>@notes.Description</p>
+                    <a href="@notes.SourceUrl" target="_blank" rel="noopener noreferrer" aria-label="@($"LifeWiki source for {pattern.Name} (opens in a new tab)")">LifeWiki <span aria-hidden="true">↗</span></a>
+                </div>
+            }
         </section>
     </div>
 
     <footer class="pattern-dialog-footer">
+        <button type="button" class="action" disabled="@(preview is null || preview.Population is 0)" @onclick="PlaceAsync">Place on grid</button>
         <button type="button" class="action primary" disabled="@(preview is null)" @onclick="LoadAsync">Load pattern</button>
     </footer>
 </dialog>

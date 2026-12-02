@@ -27,6 +27,22 @@
                     <canvas @ref="boardCanvas" class="board" role="img" aria-label="Cell grid" aria-describedby="board-help"></canvas>
                 </div>
                 <p id="board-help" class="field-help">Scroll to zoom. Hold the right mouse button and drag to pan.</p>
+                @if (placement is not null)
+                {
+                    <div class="placement-tools">
+                        <p>Click or tap the grid to place <strong>@placementName</strong>.</p>
+                        <button type="button" class="action" @onclick="RotatePlacement">Rotate</button>
+                        <button type="button" class="action" @onclick="FlipPlacement">Flip</button>
+                        <button type="button" class="action" @onclick="CancelPlacement">Cancel</button>
+                    </div>
+                }
+                <details class="board-timeline">
+                    <summary>Timeline</summary>
+                    <div class="field timeline-controls">
+                        <output for="timeline">Generation @board.Generation</output>
+                        <input id="timeline" type="range" min="0" max="@Math.Max(0, history.LastIndex)" value="@history.Position" aria-label="Timeline" @oninput="SeekTimeline" disabled="@(history.LastIndex <= 0)" />
+                    </div>
+                </details>
                 @if (renderingError is not null)
                 {
                     <p role="alert">@renderingError</p>
@@ -54,7 +70,8 @@
                 </dl>
 
                 <div class="buttons">
-                    <button type="button" class="action primary" @onclick="ToggleRunningAsync">@(IsRunning ? "Pause" : "Start")</button>
+                    <button type="button" class="action primary start-action" disabled="@(board.Population is 0)" @onclick="ToggleRunningAsync">@(IsRunning ? "Pause" : "Start")</button>
+                    <button type="button" class="action" @onclick="StepBack" disabled="@(history.Position is 0)">Step back</button>
                     <button type="button" class="action" @onclick="Advance" disabled="@IsRunning">Step</button>
                     <button type="button" class="action" @onclick="Reset">Reset</button>
                     <button type="button" class="action" @onclick="Randomize">Randomize</button>
@@ -88,7 +105,7 @@
                 <div class="field">
                     <label for="wrap-edges">Edges</label>
                     <label class="toggle-field">
-                        <input id="wrap-edges" type="checkbox" @bind="board.WrapEdges" />
+                        <input id="wrap-edges" type="checkbox" @bind="board.WrapEdges" @bind:after="RecordBoardChange" />
                         <span>Wrap edges</span>
                     </label>
                     <label class="toggle-field">
@@ -107,6 +124,10 @@
                         <span>Rounded corners</span>
                     </label>
                     <label class="toggle-field">
+                        <input id="cell-trails" type="checkbox" @bind="showTrails" />
+                        <span>Cell trails</span>
+                    </label>
+                    <label class="toggle-field">
                         <input id="auto-grow" type="checkbox" @bind="autoGrow" disabled="@board.WrapEdges" />
                         <span>Auto grow</span>
                     </label>
@@ -117,7 +138,7 @@
                     <output class="field-help" data-view-size>View: @board.Columns × @board.Rows</output>
                 </div>
 
-                <PatternPicker CurrentPatternIndex="@patternIndex" OnLoad="LoadPattern" />
+                <PatternPicker CurrentPatternIndex="@patternIndex" ShowCurrentPattern="@hasPreset" OnLoad="LoadPattern" OnPlace="ArmPlacement" />
 
                 <div class="field">
                     <span class="field-label">Files</span>
@@ -127,6 +148,8 @@
                             <Microsoft.AspNetCore.Components.Forms.InputFile OnChange="LoadFileAsync" accept=".rle,text/plain" aria-label="Load RLE file" />
                         </label>
                         <button type="button" class="action" @onclick="SaveFile" disabled="@(boardModule is null)">Save .rle</button>
+                        <button type="button" class="action" @onclick="CopyRleAsync" disabled="@(boardModule is null)">Copy RLE</button>
+                        <button type="button" class="action" @onclick="CopyLinkAsync" disabled="@(boardModule is null)">Copy link</button>
                     </div>
                     <p class="field-help">Save the grid, generation and edge setting, or load an RLE pattern.</p>
                     @if (fileStatus is not null)

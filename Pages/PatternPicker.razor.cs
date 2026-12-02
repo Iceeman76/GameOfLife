@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using GameOfLife.Simulation;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
@@ -18,14 +17,20 @@ public sealed partial class PatternPicker
     private string? openError;
     private string? previewError;
     private LifeBoard? selectedFileBoard;
-    private PatternPreview? preview;
-    private PatternPreview? drawnPreview;
+    private PatternShape? preview;
+    private PatternShape? drawnPreview;
 
     [Parameter, EditorRequired]
     public int CurrentPatternIndex { get; set; }
 
+    [Parameter]
+    public bool ShowCurrentPattern { get; set; }
+
     [Parameter, EditorRequired]
     public EventCallback<(int Index, LifeBoard? FileBoard)> OnLoad { get; set; }
+
+    [Parameter, EditorRequired]
+    public EventCallback<(string Name, PatternShape Shape)> OnPlace { get; set; }
 
     [Inject]
     private IJSRuntime JavaScript { get; init; } = default!;
@@ -77,7 +82,7 @@ public sealed partial class PatternPicker
             if (request.IsCancellationRequested is false)
             {
                 selectedFileBoard = fileBoard;
-                preview = CreatePreview(fileBoard ?? CreateInlineBoard(pattern));
+                preview = PatternShape.Capture(fileBoard ?? CreateInlineBoard(pattern));
             }
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested)
@@ -114,31 +119,6 @@ public sealed partial class PatternPicker
         return board;
     }
 
-    private static PatternPreview CreatePreview(LifeBoard board)
-    {
-        var bytes = new byte[board.Population * 8];
-        var coordinates = MemoryMarshal.Cast<byte, int>(bytes);
-        var left = int.MaxValue;
-        var top = int.MaxValue;
-        var right = int.MinValue;
-        var bottom = int.MinValue;
-        var index = 0;
-
-        foreach (var (column, row) in board.LiveCells)
-        {
-            coordinates[index++] = column;
-            coordinates[index++] = row;
-            left = Math.Min(left, column);
-            top = Math.Min(top, row);
-            right = Math.Max(right, column);
-            bottom = Math.Max(bottom, row);
-        }
-
-        return board.Population is 0
-            ? new PatternPreview(bytes, 0, 0, 0, 0)
-            : new PatternPreview(bytes, left, top, (long)right - left + 1, (long)bottom - top + 1);
-    }
-
     protected override void OnAfterRender(bool firstRender)
     {
         if (preview is not { } current || ReferenceEquals(drawnPreview, current))
@@ -150,7 +130,7 @@ public sealed partial class PatternPicker
 
         try
         {
-            module!.InvokeVoid("drawPreview", previewCanvas, current.Cells, current.Left, current.Top, current.Columns, current.Rows);
+            module!.InvokeVoid("drawPreview", previewCanvas, current.Cells, current.Columns, current.Rows);
         }
         catch (JSException exception)
         {
@@ -160,20 +140,8 @@ public sealed partial class PatternPicker
 
     private async Task LoadAsync()
     {
-        if (preview is null)
+        if (preview is null || CloseDialog() is false)
         {
-            return;
-        }
-
-        try
-        {
-            module!.InvokeVoid("close", dialog);
-        }
-        catch (JSException exception)
-        {
-            Console.Error.WriteLine(exception);
-            openError = "The pattern dialog could not be closed.";
-
             return;
         }
 
@@ -183,14 +151,39 @@ public sealed partial class PatternPicker
         await OnLoad.InvokeAsync(selection);
     }
 
+    private async Task PlaceAsync()
+    {
+        if (preview is not { Population: > 0 } shape || CloseDialog() is false)
+        {
+            return;
+        }
+
+        preview = null;
+        selectedFileBoard = null;
+        await OnPlace.InvokeAsync((Pattern.Presets[selectedIndex].Name, shape));
+    }
+
+    private bool CloseDialog()
+    {
+        try
+        {
+            module!.InvokeVoid("close", dialog);
+
+            return true;
+        }
+        catch (JSException exception)
+        {
+            Console.Error.WriteLine(exception);
+            openError = "The pattern dialog could not be closed.";
+
+            return false;
+        }
+    }
+
     public void Dispose()
     {
         previewRequest?.Cancel();
         module?.Dispose();
     }
 
-    private sealed record PatternPreview(byte[] Cells, int Left, int Top, long Columns, long Rows)
-    {
-        public int Population => Cells.Length / 8;
-    }
 }

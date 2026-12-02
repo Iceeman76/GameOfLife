@@ -1,3 +1,9 @@
+import { paintTrail, updateTrails } from "./board-trails.js";
+
+export async function copyText(content) {
+    await navigator.clipboard.writeText(content);
+}
+
 export async function toggleFullscreen(element) {
     if (document.fullscreenElement === element) {
         await document.exitFullscreen();
@@ -44,6 +50,10 @@ export function createBoard(canvas, callbacks) {
     let drawFrame = 0;
     let disposed = false;
     let pendingPaint = Promise.resolve();
+    let trails;
+    let trailRevision = -1;
+    let placement;
+    let placementPointer;
 
     function getView() {
         if (!camera) {
@@ -197,9 +207,12 @@ export function createBoard(canvas, callbacks) {
             const rowStart = row * columns;
 
             for (let column = Math.max(0, firstColumn); column < Math.min(columns, lastColumn); column++) {
-                if (cells[rowStart + column] === 1) {
+                const index = rowStart + column;
+                if (cells[index] === 1) {
                     paintCell(column, row);
                     visiblePopulation++;
+                } else if (trails?.ages[index]) {
+                    paintTrail(context, trails.ages[index], pixelX(column) + gap / 2, pixelY(row) + gap / 2, fillWidth, fillHeight);
                 }
             }
         }
@@ -216,6 +229,18 @@ export function createBoard(canvas, callbacks) {
 
         if (roundCells) {
             context.fill();
+        }
+
+        if (trails) {
+            for (const { column, row, age } of trails.outsideAges.values()) {
+                if (column >= firstColumn && column < lastColumn && row >= firstRow && row < lastRow) {
+                    paintTrail(context, age, pixelX(column) + gap / 2, pixelY(row) + gap / 2, fillWidth, fillHeight);
+                }
+            }
+        }
+
+        if (placement && placementPointer) {
+            paintPlacement(cellAt(placementPointer), pixelX, pixelY, fillWidth, fillHeight, gap);
         }
 
         const populationText = String(visiblePopulation);
@@ -272,6 +297,30 @@ export function createBoard(canvas, callbacks) {
         return [column, row];
     }
 
+    function paintPlacement([column, row], pixelX, pixelY, width, height, gap) {
+        const left = column - Math.floor(placement.columns / 2);
+        const top = row - Math.floor(placement.rows / 2);
+        const coordinates = placement.coordinates;
+        context.fillStyle = "#5ad4e68f";
+
+        for (let index = 0; index < coordinates.byteLength; index += 8) {
+            let targetColumn = left + coordinates.getInt32(index, true);
+            let targetRow = top + coordinates.getInt32(index + 4, true);
+
+            if (wrapEdges) {
+                targetColumn = (targetColumn % columns + columns) % columns;
+                targetRow = (targetRow % rows + rows) % rows;
+            }
+
+            const x = pixelX(targetColumn) + gap / 2;
+            const y = pixelY(targetRow) + gap / 2;
+
+            if (x + width > 0 && x < canvas.width && y + height > 0 && y < canvas.height) {
+                context.fillRect(x, y, width, height);
+            }
+        }
+    }
+
     function isAlive(column, row) {
         if (column >= 0 && column < columns && row >= 0 && row < rows) {
             return cells[row * columns + column] === 1;
@@ -296,8 +345,9 @@ export function createBoard(canvas, callbacks) {
 
         const points = pendingPoints;
         const alive = drawingAlive;
+        const revision = trailRevision;
         pendingPoints = [];
-        pendingPaint = pendingPaint.then(() => disposed ? undefined : callbacks.invokeMethodAsync("PaintStroke", points, alive));
+        pendingPaint = pendingPaint.then(() => disposed ? undefined : callbacks.invokeMethodAsync("PaintStroke", points, alive, revision));
     }
 
     function queuePaint(cell) {
@@ -364,6 +414,16 @@ export function createBoard(canvas, callbacks) {
 
         event.preventDefault();
         flushPaint();
+
+        if (placement) {
+            if (!placement.pending) {
+                placement.pending = true;
+                const version = placement.version;
+                pendingPaint = pendingPaint.then(() => disposed ? undefined : callbacks.invokeMethodAsync("PlacePattern", version, column, row));
+            }
+            return;
+        }
+
         canvas.setPointerCapture(event.pointerId);
         activePointer = event.pointerId;
         previousCell = cell;
@@ -372,6 +432,11 @@ export function createBoard(canvas, callbacks) {
     }, { signal: events.signal });
 
     canvas.addEventListener("pointermove", event => {
+        if (placement && !panPosition) {
+            placementPointer = { clientX: event.clientX, clientY: event.clientY };
+            scheduleDraw();
+        }
+
         if (event.pointerId !== activePointer) {
             return;
         }
@@ -418,7 +483,23 @@ export function createBoard(canvas, callbacks) {
     for (const eventName of ["pointerup", "pointercancel", "lostpointercapture"]) {
         canvas.addEventListener(eventName, event => endInteraction(event.pointerId), { signal: events.signal });
     }
+
+    canvas.addEventListener("pointerleave", () => {
+        if (placementPointer) {
+            placementPointer = undefined;
+            scheduleDraw();
+        }
+    }, { signal: events.signal });
+
+    window.addEventListener("keydown", event => {
+        if (placement && event.key === "Escape" && !document.querySelector("dialog[open]")) {
+            callbacks.invokeMethodAsync("CancelPatternPlacement", placement.version);
+        }
+    }, { signal: events.signal });
     window.addEventListener("resize", scheduleDraw, { signal: events.signal });
+    window.addEventListener("hashchange", () => {
+        callbacks.invokeMethodAsync("OpenSharedPattern", window.location.hash);
+    }, { signal: events.signal });
     const observer = new ResizeObserver(scheduleDraw);
     observer.observe(canvas);
     document.addEventListener("fullscreenchange", () => {
@@ -427,7 +508,7 @@ export function createBoard(canvas, callbacks) {
     }, { signal: events.signal });
 
     return {
-        render(nextCells, nextColumns, nextRows, nextShowGrid, nextRoundedCorners, nextOutside, nextFit, nextWrapEdges, nextViewRevision) {
+        render(nextCells, nextColumns, nextRows, nextShowGrid, nextRoundedCorners, nextOutside, nextFit, nextWrapEdges, nextViewRevision, showTrails, frame, nextTrailRevision) {
             if (columns !== nextColumns || rows !== nextRows || viewRevision !== nextViewRevision) {
                 pendingPoints = [];
                 if (activePointer !== undefined) {
@@ -446,8 +527,19 @@ export function createBoard(canvas, callbacks) {
             showGrid = nextShowGrid;
             roundedCorners = nextRoundedCorners;
             outside = new DataView(nextOutside.buffer, nextOutside.byteOffset, nextOutside.byteLength);
+            trails = showTrails ? updateTrails(trailRevision === nextTrailRevision ? trails : undefined, cells, outside, frame) : undefined;
+            trailRevision = nextTrailRevision;
             fit = nextFit;
             wrapEdges = nextWrapEdges;
+            scheduleDraw();
+        },
+        setPlacement(coordinates, columns, rows, version) {
+            placement = coordinates ? { coordinates: new DataView(coordinates.buffer, coordinates.byteOffset, coordinates.byteLength), columns, rows, version, pending: false } : undefined;
+
+            if (!placement) {
+                placementPointer = undefined;
+            }
+
             scheduleDraw();
         },
         dispose() {
