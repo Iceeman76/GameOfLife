@@ -120,10 +120,6 @@
                         <span>Show grid</span>
                     </label>
                     <label class="toggle-field">
-                        <input id="rounded-corners" type="checkbox" @bind="roundedCorners" />
-                        <span>Rounded corners</span>
-                    </label>
-                    <label class="toggle-field">
                         <input id="cell-trails" type="checkbox" @bind="showTrails" />
                         <span>Cell trails</span>
                     </label>
@@ -134,6 +130,10 @@
                     <label class="toggle-field">
                         <input id="auto-explode" type="checkbox" @bind="autoExplode" />
                         <span>Auto explode</span>
+                    </label>
+                    <label class="toggle-field">
+                        <input id="explosion-fire" type="checkbox" @bind="showExplosionFire" />
+                        <span>Fiery explosions</span>
                     </label>
                     <output class="field-help" data-view-size>View: @board.Columns × @board.Rows</output>
                 </div>

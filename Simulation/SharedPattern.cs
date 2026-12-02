@@ -9,11 +9,11 @@ internal enum SharedSettings
 {
     None = 0,
     ShowGrid = 1,
-    RoundedCorners = 2,
     AutoGrow = 4,
     AutoExplode = 8,
     ExplodeEdgeGliders = 16,
-    CellTrails = 32
+    CellTrails = 32,
+    ExplosionFire = 64
 }
 
 internal sealed record SharedPattern(LifeBoard Board, int Speed, SharedSettings Settings)
@@ -80,7 +80,7 @@ internal sealed record SharedPattern(LifeBoard Board, int Speed, SharedSettings 
 
         if (separator < 0 || content[..separator].Split(',') is not ["1", var speedText, var settingsText]
             || int.TryParse(speedText, NumberStyles.None, CultureInfo.InvariantCulture, out var speed) is false || speed is < 1 or > 60
-            || int.TryParse(settingsText, NumberStyles.None, CultureInfo.InvariantCulture, out var settings) is false || settings is < 0 or > 63)
+            || int.TryParse(settingsText, NumberStyles.None, CultureInfo.InvariantCulture, out var settings) is false || settings is < 0 or > 127)
         {
             throw new FormatException("The pattern link is invalid or uses an unsupported version.");
         }

@@ -31,6 +31,7 @@ public sealed class LifeBoard(int columns, int rows, bool wrapEdges = false)
     public int Population { get; private set; }
     public int OutsidePopulation => outsideCells.Count;
     public byte[] Cells => cells;
+    internal HashSet<(int Column, int Row)>? ExplosionCells { get; set; }
     public bool WrapEdges
     {
         get;
@@ -417,6 +418,7 @@ public sealed class LifeBoard(int columns, int rows, bool wrapEdges = false)
         foreach (var (column, row) in sourceCells)
         {
             Toggle(column, row);
+            ExplosionCells?.Add((column, row));
             sparks.Remove((column, row));
 
             foreach (var (columnOffset, rowOffset) in NeighborOffsets)
@@ -438,6 +440,7 @@ public sealed class LifeBoard(int columns, int rows, bool wrapEdges = false)
             if ((bounds is not { } edge || edge.Contains(column, row)) && IsAlive(column, row) is false)
             {
                 Toggle(column, row);
+                ExplosionCells?.Add((column, row));
             }
         }
     }

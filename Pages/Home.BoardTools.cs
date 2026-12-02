@@ -22,7 +22,7 @@ public sealed partial class Home
     private void ResetBoardHistory()
     {
         history.Reset(board);
-        boardFrame++;
+        explosionCells.Clear();
         trailRevision++;
         CancelPlacement();
     }
@@ -30,7 +30,6 @@ public sealed partial class Home
     private void RecordBoardChange()
     {
         history.Add(board, lastExplosion == (viewRevision, board.Generation));
-        boardFrame++;
 
         if (IsRunning && board.Population is 0)
         {
@@ -59,7 +58,7 @@ public sealed partial class Home
         patternRequest++;
         var exploded = history.Restore(board, position);
         lastExplosion = exploded ? (viewRevision, board.Generation) : (-1, -1);
-        boardFrame++;
+        explosionCells.Clear();
         trailRevision++;
         CancelPlacement();
     }
@@ -173,11 +172,11 @@ public sealed partial class Home
 
     private SharedSettings ShareSettings()
         => (showGrid ? SharedSettings.ShowGrid : SharedSettings.None)
-            | (roundedCorners ? SharedSettings.RoundedCorners : SharedSettings.None)
             | (autoGrow ? SharedSettings.AutoGrow : SharedSettings.None)
             | (autoExplode ? SharedSettings.AutoExplode : SharedSettings.None)
             | (stopGlidersAtEdges ? SharedSettings.ExplodeEdgeGliders : SharedSettings.None)
-            | (showTrails ? SharedSettings.CellTrails : SharedSettings.None);
+            | (showTrails ? SharedSettings.CellTrails : SharedSettings.None)
+            | (showExplosionFire ? SharedSettings.ExplosionFire : SharedSettings.None);
 
     [JSInvokable]
     public void OpenSharedPattern(string fragment)
@@ -202,11 +201,11 @@ public sealed partial class Home
             hasPreset = false;
             speed = shared.Speed;
             showGrid = shared.Settings.HasFlag(SharedSettings.ShowGrid);
-            roundedCorners = shared.Settings.HasFlag(SharedSettings.RoundedCorners);
             autoGrow = shared.Settings.HasFlag(SharedSettings.AutoGrow);
             autoExplode = shared.Settings.HasFlag(SharedSettings.AutoExplode);
             stopGlidersAtEdges = shared.Settings.HasFlag(SharedSettings.ExplodeEdgeGliders);
             showTrails = shared.Settings.HasFlag(SharedSettings.CellTrails);
+            showExplosionFire = shared.Settings.HasFlag(SharedSettings.ExplosionFire);
             gridSize = new GridSize(board.Columns, board.Rows).Value;
             RememberInitialState();
             viewRevision++;

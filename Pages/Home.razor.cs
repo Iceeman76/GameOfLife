@@ -16,9 +16,10 @@ public sealed partial class Home
     private bool hasPreset;
     private int speed = 20;
     private bool showGrid = true;
-    private bool roundedCorners;
     private bool autoGrow;
     private bool autoExplode;
+    private bool showExplosionFire;
+    private readonly HashSet<(int Column, int Row)> explosionCells = [];
     private bool stopGlidersAtEdges;
     private byte[] outsideCoordinates = [];
     private ElementReference boardCanvas;
@@ -70,8 +71,10 @@ public sealed partial class Home
             UpdateOutsideCoordinates();
             UpdateFit();
             var view = new { left = fit.Left, top = fit.Top, width = fit.Right - fit.Left + 1, height = fit.Bottom - fit.Top + 1 };
-            var drawTrails = showTrails && board.Population > 0;
-            canvasRenderer?.InvokeVoid("render", board.Cells, board.Columns, board.Rows, showGrid, roundedCorners, outsideCoordinates, view, board.WrapEdges, viewRevision, drawTrails, boardFrame, trailRevision);
+            var effects = new { trails = showTrails, fire = showExplosionFire, hasLiveCells = board.Population > 0 };
+            var explosionCoordinates = GetExplosionCoordinates();
+            canvasRenderer?.InvokeVoid("render", board.Cells, board.Columns, board.Rows, showGrid, outsideCoordinates, view, board.WrapEdges, viewRevision, effects, boardFrame, trailRevision, explosionCoordinates);
+            explosionCells.Clear();
 
             if ((renderedPlacementVersion == placementVersion) is false)
             {
@@ -108,6 +111,26 @@ public sealed partial class Home
             coordinates[index++] = cell.Column;
             coordinates[index++] = cell.Row;
         }
+    }
+
+    private byte[] GetExplosionCoordinates()
+    {
+        if (showExplosionFire is false || explosionCells.Count is 0)
+        {
+            return [];
+        }
+
+        var buffer = new byte[explosionCells.Count * 2 * sizeof(int)];
+        var coordinates = MemoryMarshal.Cast<byte, int>(buffer);
+        var index = 0;
+
+        foreach (var (column, row) in explosionCells)
+        {
+            coordinates[index++] = column;
+            coordinates[index++] = row;
+        }
+
+        return buffer;
     }
 
     private void UpdateFit()
@@ -186,6 +209,7 @@ public sealed partial class Home
                 AdvanceBoard();
             }
 
+            boardFrame++;
             RecordBoardChange();
             StateHasChanged();
         }
@@ -210,6 +234,7 @@ public sealed partial class Home
         CaptureConstruction();
         AdvanceBoard();
         TryAutoExplode();
+        boardFrame++;
         RecordBoardChange();
     }
 
@@ -218,6 +243,8 @@ public sealed partial class Home
 
     private void AdvanceBoard()
     {
+        board.ExplosionCells = showExplosionFire ? explosionCells : null;
+
         if (stopGlidersAtEdges && board.WrapEdges is false)
         {
             UpdateFit();
@@ -327,12 +354,15 @@ public sealed partial class Home
         CaptureConstruction();
         if (TryExplodeStillLifes())
         {
+            boardFrame++;
             RecordBoardChange();
         }
     }
 
     private bool TryExplodeStillLifes()
     {
+        board.ExplosionCells = showExplosionFire ? explosionCells : null;
+
         if (board.ExplodeStillLifes() is false)
         {
             return false;

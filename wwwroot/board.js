@@ -1,4 +1,4 @@
-import { paintTrail, updateTrails } from "./board-trails.js";
+import { emberDuration, paintTrail, updateFire, updateTrails } from "./board-trails.js";
 
 export async function copyText(content) {
     await navigator.clipboard.writeText(content);
@@ -33,7 +33,6 @@ export function createBoard(canvas, callbacks) {
     let columns = 0;
     let rows = 0;
     let showGrid = true;
-    let roundedCorners = false;
     let outside = new DataView(new ArrayBuffer(0));
     let wrapEdges = false;
     let fit;
@@ -51,6 +50,8 @@ export function createBoard(canvas, callbacks) {
     let disposed = false;
     let pendingPaint = Promise.resolve();
     let trails;
+    const fire = new Map();
+    let boardFrame = -1;
     let trailRevision = -1;
     let placement;
     let placementPointer;
@@ -71,57 +72,7 @@ export function createBoard(canvas, callbacks) {
         return span >= limit ? (limit - span) / 2 : Math.max(0, Math.min(limit - span, center - span / 2));
     }
 
-    function indexOutsideCells(firstColumn, firstRow, lastColumn, lastRow) {
-        const cellsByRow = new Map();
-
-        for (let index = 0; index < outside.byteLength; index += 8) {
-            const column = outside.getInt32(index, true);
-            const row = outside.getInt32(index + 4, true);
-
-            if (column < firstColumn - 1 || column > lastColumn || row < firstRow - 1 || row > lastRow) {
-                continue;
-            }
-
-            let liveColumns = cellsByRow.get(row);
-
-            if (!liveColumns) {
-                liveColumns = new Set();
-                cellsByRow.set(row, liveColumns);
-            }
-
-            liveColumns.add(column);
-        }
-
-        return cellsByRow;
-    }
-
-    function isNeighborAlive(column, row, cellsByRow) {
-        if (column >= 0 && column < columns && row >= 0 && row < rows) {
-            return cells[row * columns + column] === 1;
-        }
-
-        if (wrapEdges) {
-            const wrappedColumn = (column + columns) % columns;
-            const wrappedRow = (row + rows) % rows;
-            return cells[wrappedRow * columns + wrappedColumn] === 1;
-        }
-
-        return cellsByRow?.get(row)?.has(column) === true;
-    }
-
-    function getCornerMask(column, row, cellsByRow) {
-        const openTop = !isNeighborAlive(column, row - 1, cellsByRow);
-        const openRight = !isNeighborAlive(column + 1, row, cellsByRow);
-        const openBottom = !isNeighborAlive(column, row + 1, cellsByRow);
-        const openLeft = !isNeighborAlive(column - 1, row, cellsByRow);
-
-        return (openTop && openLeft && !isNeighborAlive(column - 1, row - 1, cellsByRow) ? 1 : 0)
-            | (openTop && openRight && !isNeighborAlive(column + 1, row - 1, cellsByRow) ? 2 : 0)
-            | (openBottom && openRight && !isNeighborAlive(column + 1, row + 1, cellsByRow) ? 4 : 0)
-            | (openBottom && openLeft && !isNeighborAlive(column - 1, row + 1, cellsByRow) ? 8 : 0);
-    }
-
-    function draw() {
+    function draw(now) {
         drawFrame = 0;
         const view = getView();
         renderedView = view;
@@ -176,29 +127,11 @@ export function createBoard(canvas, callbacks) {
         }
 
         context.fillStyle = "#66d9c9";
-        const roundCells = roundedCorners && cellSize >= 4 * scale;
         const fillWidth = cellWidth - gap;
         const fillHeight = cellHeight - gap;
-        const cellsByRow = roundCells && outside.byteLength > 0 ? indexOutsideCells(firstColumn, firstRow, lastColumn, lastRow) : undefined;
-        const radius = Math.min(fillWidth, fillHeight) / 3;
-        const cornerRadii = roundCells
-            ? Array.from({ length: 16 }, (_, mask) => [mask & 1 ? radius : 0, mask & 2 ? radius : 0, mask & 4 ? radius : 0, mask & 8 ? radius : 0])
-            : undefined;
 
         function paintCell(column, row) {
-            const x = pixelX(column) + gap / 2;
-            const y = pixelY(row) + gap / 2;
-            const mask = roundCells ? getCornerMask(column, row, cellsByRow) : 0;
-
-            if (mask) {
-                context.roundRect(x, y, fillWidth, fillHeight, cornerRadii[mask]);
-            } else {
-                context.fillRect(x, y, fillWidth, fillHeight);
-            }
-        }
-
-        if (roundCells) {
-            context.beginPath();
+            context.fillRect(pixelX(column) + gap / 2, pixelY(row) + gap / 2, fillWidth, fillHeight);
         }
 
         let visiblePopulation = 0;
@@ -227,15 +160,38 @@ export function createBoard(canvas, callbacks) {
             }
         }
 
-        if (roundCells) {
-            context.fill();
-        }
-
         if (trails) {
             for (const { column, row, age } of trails.outsideAges.values()) {
                 if (column >= firstColumn && column < lastColumn && row >= firstRow && row < lastRow) {
                     paintTrail(context, age, pixelX(column) + gap / 2, pixelY(row) + gap / 2, fillWidth, fillHeight);
                 }
+            }
+        }
+
+        if (fire.size > 0) {
+            let fading = false;
+            context.save();
+
+            for (const [key, { column, row, alive, color, opacity, expiresAt }] of fire) {
+                const alpha = alive ? opacity : Math.min(1, (expiresAt - now) / emberDuration);
+                if (alpha <= 0) {
+                    fire.delete(key);
+                    continue;
+                }
+
+                fading ||= !alive;
+                if (column < firstColumn || column >= lastColumn || row < firstRow || row >= lastRow) {
+                    continue;
+                }
+
+                context.fillStyle = color;
+                context.globalAlpha = alpha;
+                paintCell(column, row);
+            }
+
+            context.restore();
+            if (fading) {
+                scheduleDraw();
             }
         }
 
@@ -508,7 +464,7 @@ export function createBoard(canvas, callbacks) {
     }, { signal: events.signal });
 
     return {
-        render(nextCells, nextColumns, nextRows, nextShowGrid, nextRoundedCorners, nextOutside, nextFit, nextWrapEdges, nextViewRevision, showTrails, frame, nextTrailRevision) {
+        render(nextCells, nextColumns, nextRows, nextShowGrid, nextOutside, nextFit, nextWrapEdges, nextViewRevision, effects, frame, nextTrailRevision, explosionCoordinates) {
             if (columns !== nextColumns || rows !== nextRows || viewRevision !== nextViewRevision) {
                 pendingPoints = [];
                 if (activePointer !== undefined) {
@@ -525,9 +481,19 @@ export function createBoard(canvas, callbacks) {
             columns = nextColumns;
             rows = nextRows;
             showGrid = nextShowGrid;
-            roundedCorners = nextRoundedCorners;
             outside = new DataView(nextOutside.buffer, nextOutside.byteOffset, nextOutside.byteLength);
-            trails = showTrails ? updateTrails(trailRevision === nextTrailRevision ? trails : undefined, cells, outside, frame) : undefined;
+            const sameRevision = trailRevision === nextTrailRevision;
+            trails = effects.trails && effects.hasLiveCells ? updateTrails(sameRevision ? trails : undefined, cells, outside, frame) : undefined;
+            if (!sameRevision || !effects.fire) {
+                fire.clear();
+            }
+
+            if (effects.fire && (fire.size > 0 || explosionCoordinates.byteLength > 0)) {
+                const sparks = new DataView(explosionCoordinates.buffer, explosionCoordinates.byteOffset, explosionCoordinates.byteLength);
+                updateFire(fire, sparks, { cells, columns, rows, outside, trails, frame, advanced: frame !== boardFrame, showTrails: effects.trails, now: performance.now() });
+            }
+
+            boardFrame = frame;
             trailRevision = nextTrailRevision;
             fit = nextFit;
             wrapEdges = nextWrapEdges;
